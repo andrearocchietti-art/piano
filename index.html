@@ -36,7 +36,7 @@ button{cursor:pointer}
 .top .btn:hover{background:rgba(255,255,255,.22)}
 .btn:disabled{opacity:.45;cursor:default}
 #saved{font-size:11px;opacity:.75;min-width:70px;text-align:right}
-body:not(.cloud) #bShare, body.ro #bShare, body.ro #bUndo, body.ro #bPeople, body.ro #bImport, body.ro #bAdd, body.ro #bAddProj, body.cloud #bReset{display:none!important}
+body:not(.cloud) #bPlans, body:not(.cloud) #bUser, body.ro #bUndo, body.ro #bPeople, body.ro #bImport, body.ro #bAdd, body.ro #bAddProj, body.cloud #bReset{display:none!important}
 body.ro #grid tbody input, body.ro #grid tbody select, body.ro #grid .okbox, body.ro #title{pointer-events:none}
 body.ro #grid .rowmenu button:not([data-act=fold]):not([data-act=focus]){display:none}
 .shrow{display:flex;gap:6px;align-items:center;margin-top:8px}
@@ -274,6 +274,21 @@ body:not([data-view=gantt]) #alt{display:block}
 
 /* dialogs */
 dialog{border:0;border-radius:14px;padding:0;box-shadow:0 20px 60px rgba(20,30,50,.3);width:min(440px,92vw)}
+[hidden]{display:none!important}
+#gate{position:fixed;inset:0;z-index:45;background:var(--bg);overflow:auto;display:none}
+body.gated #gate{display:block} body.gated>*:not(#gate):not(dialog):not(#toast){visibility:hidden}
+.gbox{max-width:360px;margin:12vh auto 0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 24px;box-shadow:0 10px 40px rgba(20,30,50,.1)}
+.gbox h1,.ghome h1{font-size:20px;margin:0 0 4px}
+.fld{display:block;margin-top:12px;font-size:12px;color:var(--ink2)}
+.fld input:not([type=checkbox]),.fld select,.gr select{display:block;width:100%;height:36px;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+.gerr{color:var(--s-late);font-size:13px;min-height:18px;margin:10px 0}
+.ghome{max-width:860px;margin:0 auto;padding:32px 20px}
+.gtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:20px}.gtop>div{flex:1;min-width:180px}
+.pcard{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.pcard>div{flex:1;min-width:200px}.pcard b{font-size:15px}
+.gmut{color:var(--ink2);font-size:12.5px;margin-top:2px}
+.tag{display:inline-block;background:#eef2f7;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:600;color:var(--ink2);margin-left:6px}
+.urow,.gr{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}.urow>div,.gr>span{flex:1;min-width:0}.gr select{width:190px;height:32px;margin:0}
 dialog::backdrop{background:rgba(20,30,50,.35)}
 .dlg-h{padding:16px 18px 6px;font-size:16px;font-weight:700}
 .dlg-b{padding:6px 18px 12px}
@@ -311,7 +326,8 @@ dialog::backdrop{background:rgba(20,30,50,.35)}
     <button class="btn" id="bCsv" title="Esporta CSV apribile in Excel">⬇ CSV</button>
     <button class="btn" id="bExport" title="Salva una copia di backup (.json)">💾 Backup</button>
     <button class="btn" id="bImport" title="Carica un backup (.json)">📂 Carica</button>
-    <button class="btn" id="bShare" title="Link da condividere">🔗 Condividi</button>
+    <button class="btn" id="bPlans" title="Torna all'elenco dei piani">☰ Piani</button>
+    <button class="btn" id="bUser" title="Il tuo account">👤 <span id="uName"></span></button>
     <button class="btn" id="bPrint" title="Stampa / PDF">🖨</button>
     <button class="btn" id="bHelp" title="Guida">?</button>
   </div>
@@ -369,14 +385,43 @@ dialog::backdrop{background:rgba(20,30,50,.35)}
   <div class="dlg-f"><button class="btn primary" id="pClose">Fatto</button></div>
 </dialog>
 
-<dialog id="dlgShare" style="width:min(620px,94vw)">
-  <div class="dlg-h">Condividi il piano</div>
+<div id="gate"></div>
+
+<dialog id="dlgAcc"><form id="accForm">
+  <div class="dlg-h">Account: <span id="accName"></span></div>
   <div class="dlg-b">
-    <p class="help" style="margin-top:0">Chi apre il link vede il piano sempre aggiornato, senza installare nulla. Il link <b>sola lettura</b> permette solo di guardare (filtri, viste e zoom restano liberi); il link <b>di modifica</b> permette di cambiare tutto: dallo solo a chi deve lavorarci.</p>
-    <div class="shrow"><label>Sola lettura</label><input id="shView" readonly><button class="btn" data-copy="shView">Copia</button></div>
-    <div class="shrow"><label>Modifica</label><input id="shEdit" readonly><button class="btn" data-copy="shEdit">Copia</button></div>
+    <input type="text" autocomplete="username" id="accUser" hidden>
+    <label class="fld">Password attuale<input type="password" id="accOld" autocomplete="current-password" required></label>
+    <label class="fld">Nuova password (almeno 8 caratteri)<input type="password" id="accNew" autocomplete="new-password" minlength="8" required></label>
+    <div class="gerr" id="accErr"></div>
   </div>
-  <div class="dlg-f"><button class="btn primary" id="shClose">Chiudi</button></div>
+  <div class="dlg-f"><button type="button" class="btn" id="accOut" style="margin-right:auto">Esci</button><button type="button" class="btn" data-close>Chiudi</button><button class="btn primary">Cambia password</button></div>
+</form></dialog>
+
+<dialog id="dlgNew"><form id="newForm">
+  <div class="dlg-h">Nuovo piano</div>
+  <div class="dlg-b">
+    <label class="fld">Nome<input id="newName" required maxlength="120"></label>
+    <label class="fld">Parti da<select id="newFrom"></select></label>
+    <div class="gerr" id="newErr"></div>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-close>Annulla</button><button class="btn primary">Crea</button></div>
+</form></dialog>
+
+<dialog id="dlgUsers" style="width:min(620px,94vw)">
+  <div class="dlg-h">Utenti</div>
+  <div class="dlg-b">
+    <div id="uList"></div>
+    <form id="uForm" autocomplete="off" hidden>
+      <label class="fld">Nome utente<input id="ufName" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{1,30}" title="Lettere, numeri, punto, trattino; senza spazi"></label>
+      <label class="fld"><span id="ufPassL"></span><span style="display:flex;gap:6px;align-items:end"><input id="ufPass" type="text" autocomplete="off" spellcheck="false" minlength="8" style="flex:1"><button type="button" class="btn" id="ufGen" style="height:36px">Genera</button></span></label>
+      <label class="fld" style="font-size:13.5px"><input type="checkbox" id="ufAdmin"> <b>Amministratore</b>: modifica tutti i piani, ne crea di nuovi e gestisce gli utenti</label>
+      <div id="ufGrants" style="margin-top:12px"></div>
+      <div class="gerr" id="ufErr"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="ufCancel">Annulla</button><button class="btn primary">Salva utente</button></div>
+    </form>
+  </div>
+  <div class="dlg-f"><button class="btn" id="uNew" style="margin-right:auto">＋ Nuovo utente</button><button class="btn" data-close>Chiudi</button></div>
 </dialog>
 
 <dialog id="dlgHelp" style="width:min(560px,94vw)">
@@ -394,7 +439,8 @@ dialog::backdrop{background:rgba(20,30,50,.35)}
       <li><b>Focus</b>: ◎ sulla riga del progetto (o il menu «Progetto») mostra solo quel progetto: indicatori, calendario e «Aggiungi attività» si limitano a lui. ◀ ▶ passano al progetto vicino, Esc o «✕ Esci» tornano a tutto.</li>
       <li><b>Viste</b>: le schede in alto cambiano vista sugli stessi dati. «Carico per persona» mostra chi lavora quando (a righe rosse i giorni in cui la stessa persona ha due lavori); «Calendario mensile» è la griglia del mese; «Rete delle dipendenze» disegna le catene e segna in rosso quella che fissa la fine dei lavori. Ricerca, filtri e focus valgono in tutte le viste; un clic su un'attività la apre nel Gantt.</li>
       <li><b>Colonne</b>: dal menu «▦ Colonne» o con la ✕ sull'intestazione puoi nascondere qualsiasi colonna (anche il calendario, per avere solo la tabella).</li>
-      <li>I dati si salvano automaticamente nel browser. Usa <b>Backup</b> per salvarne una copia su file e <b>Carica</b> per ripristinarla (o aprirla su un altro computer).</li>
+      <li><b>Piani e utenti</b> (versione online): si entra con nome utente e password. «☰ Piani» porta all'elenco dei piani; da lì gli amministratori creano piani e utenti e scelgono, piano per piano, chi può solo leggere e chi può modificare.</li>
+      <li>I dati si salvano automaticamente. Usa <b>Backup</b> per salvarne una copia su file e <b>Carica</b> per ripristinarla (o aprirla su un altro computer).</li>
       <li>Scorciatoie: <b>Ctrl+Z</b> annulla, <b>Invio</b> conferma un campo, passa il mouse su una riga per spostarla, inserire sotto o eliminarla.</li>
     </ul>
   </div>
@@ -408,10 +454,14 @@ dialog::backdrop{background:rgba(20,30,50,.35)}
 'use strict';
 const SEED = {"title": "Gantt", "people": [], "tasks": []};
 const STORE_BASE = 'gantt-ristrutturazione-casa-v1';
-/* condivisione online: link con #p=<piano> (sola lettura) oppure #p=<piano>&k=<chiave> (modifica) */
+/* versione online: si entra con utente e password; #p=<piano> dice quale piano aprire. I permessi li controlla il database */
 const CLOUD = { url: 'https://pflvmlrzscpbrhfcfqpb.supabase.co', key: 'sb_publishable_ktFITy8KkdEZJgc5wyWwSQ_PjQ7Z-sf', page: 'https://andrearocchietti-art.github.io/piano/' };
 const HP = new URLSearchParams(location.hash.slice(1));
-const cloud = { id: HP.get('p') || '', k: HP.get('k') || '', on: !!HP.get('p'), ro: false, ready: false, ver: 0, last: null, t: null, busy: false, again: false };
+const cloud = { id: HP.get('p') || '', on: !!HP.get('p'), ro: true, ready: false, ver: 0, last: null, t: null, busy: false, again: false };
+if (HP.has('k')) history.replaceState(null, '', '#p=' + encodeURIComponent(cloud.id));      // i vecchi link con la chiave
+const ONLINE = location.protocol === 'https:' || cloud.on, SESS = 'gantt-sessione';
+let auth = null; try { auth = JSON.parse(localStorage.getItem(SESS)); } catch(e){}
+if (!auth?.token) auth = null;
 const STORE = cloud.on ? STORE_BASE + ':' + cloud.id : STORE_BASE;
 const ST = {todo:'Da iniziare', prog:'In corso', late:'In ritardo', done:'Completata'};
 const ST_COLOR = {'Da iniziare':'var(--s-todo)','In corso':'var(--s-prog)','In ritardo':'var(--s-late)','Completata':'var(--s-done)'};
@@ -499,18 +549,20 @@ function migrateUi(u){
   if (!['gantt','load','month','net'].includes(u.view)) u.view = 'gantt';
   return u;
 }
-function load(){ try { const r = localStorage.getItem(STORE) ?? (cloud.on ? localStorage.getItem(STORE_BASE) : null); return r ? sanitize(JSON.parse(r)) : null; } catch(e){ console.warn(e); return null; } }
+function load(){ try { const r = ONLINE && !(auth && cloud.on) ? null : localStorage.getItem(STORE); return r ? sanitize(JSON.parse(r)) : null; } catch(e){ console.warn(e); return null; } }
 let S = load() || fresh();
 const undoStack = [];
 function snapshot(){ undoStack.push(JSON.stringify({title:S.title,tasks:S.tasks,people:S.people,pros:S.pros})); if (undoStack.length>80) undoStack.shift(); }
 function undo(){
+  if (document.body.classList.contains('gated')) return;
   if (!undoStack.length) return toast('Niente da annullare');
   const p = JSON.parse(undoStack.pop()); Object.assign(S, p); save(); render(); toast('Modifica annullata');
 }
 let saveT;
 function save(){
+  if (ONLINE && !(auth && cloud.on)) return;
   if (cloud.on && cloud.ro && cloud.last != null && sharedOf(S) !== cloud.last){   // sola lettura: i dati condivisi non si toccano
-    Object.assign(S, JSON.parse(cloud.last)); scheduleRender(); toast('Sola lettura: per modificare serve il link di modifica'); }
+    Object.assign(S, JSON.parse(cloud.last)); scheduleRender(); toast('Sola lettura: non hai il permesso di modificare questo piano'); }
   try { localStorage.setItem(STORE, JSON.stringify(S)); if (!cloud.on) $('#saved').textContent = '✓ Salvato '+hhmm(); }
   catch(e){ if (!cloud.on) $('#saved').textContent = '⚠ Non salvato'; }
   if (cloud.on && !cloud.ro && cloud.ready && sharedOf(S) !== cloud.last) cloudQueue();
@@ -543,53 +595,151 @@ function cloudApply(row){
 }
 const okStatus = () => cloudStatus(cloud.ro ? '👁 Sola lettura · agg. '+hhmm() : '☁ Sincronizzato '+hhmm());
 async function cloudPull(){
-  if (cloud.busy || cloud.t) return;
+  if (!auth || cloud.busy || cloud.t) return;
   const first = !cloud.ready;
   try {
-    const rows = await rpc('get_plan', {p_id: cloud.id});
-    if (!rows.length){ cloud.ro = true; setMode(); return cloudStatus('⚠ Link non valido'); }
-    const row = rows[0];
-    if (row.data == null){
-      if (cloud.ro) return cloudStatus('☁ Piano non ancora pubblicato');
-      cloud.ver = row.version; cloud.ready = true; return cloudPush();          // primo caricamento: pubblico i dati di questo browser
-    }
+    const row = await rpc('app_get', {p_token: auth.token, p_id: cloud.id});
+    if (cloud.ro !== !row.write){ cloud.ro = !row.write; setMode(); }
     if (first || row.version !== cloud.ver){
       if (!first && typing()) return;
       if (cloud.busy || cloud.t) return;
       cloudApply(row); if (!first) toast('Piano aggiornato');
     }
     cloud.ready = true; okStatus();
-  } catch(e){ console.warn(e); cloudStatus('⚠ Offline'); }
+  } catch(e){
+    if (e.code === 'auth') return needLogin();
+    if (e.code === 'forbidden') return leavePlan();
+    console.warn(e); cloudStatus('⚠ Offline'); }
 }
 function cloudQueue(){ clearTimeout(cloud.t); cloud.t = setTimeout(() => { cloud.t = null; cloudPush(); }, 600); cloudStatus('☁ Salvataggio…'); }
 async function cloudPush(){
   if (cloud.busy){ cloud.again = true; return; }
   const body = sharedOf(S); if (body === cloud.last) return okStatus();
   cloud.busy = true;
-  try { cloud.ver = await rpc('save_plan', {p_id: cloud.id, p_key: cloud.k, p_version: cloud.ver, p_data: JSON.parse(body)}); cloud.last = body; okStatus(); }
+  try { cloud.ver = await rpc('app_save', {p_token: auth?.token, p_id: cloud.id, p_version: cloud.ver, p_data: JSON.parse(body)}); cloud.last = body; okStatus(); }
   catch(e){
     if (e.code === 'conflict'){
       cloud.again = false;
-      const rows = await rpc('get_plan', {p_id: cloud.id}).catch(() => []);
-      if (rows[0]?.data){ cloudApply(rows[0]); okStatus(); toast('Qualcun altro ha modificato il piano nel frattempo: l\'ho ricaricato, ripeti la tua ultima modifica'); }
-    } else if (e.code === 'forbidden'){ cloud.ro = true; setMode(); cloudStatus('👁 Sola lettura'); toast('Chiave di modifica non valida: sola lettura'); }
+      const row = await rpc('app_get', {p_token: auth.token, p_id: cloud.id}).catch(() => null);
+      if (row?.data){ cloudApply(row); okStatus(); toast('Qualcun altro ha modificato il piano nel frattempo: l\'ho ricaricato, ripeti la tua ultima modifica'); }
+    } else if (e.code === 'auth') needLogin();
+    else if (e.code === 'forbidden'){ cloud.ro = true; setMode(); cloud.ready = false; cloudStatus('👁 Sola lettura'); toast('Non hai più il permesso di modificare questo piano'); }
     else { console.warn(e); cloudStatus('⚠ Non sincronizzato, riprovo…'); clearTimeout(cloud.t); cloud.t = setTimeout(() => { cloud.t = null; cloudPush(); }, 5000); }
   }
   cloud.busy = false;
   if (cloud.again){ cloud.again = false; cloudPush(); }
 }
+let started = false;
 async function cloudInit(){
-  cloudStatus('☁ Collegamento…');
-  if (!cloud.k) cloud.ro = true;
-  else { try { if (!(await rpc('check_key', {p_id: cloud.id, p_key: cloud.k}))){ cloud.ro = true; toast('Chiave di modifica non valida: sola lettura'); } } catch(e){ console.warn(e); } }
-  setMode(); await cloudPull();
+  if (started) return; started = true;
+  cloudStatus('☁ Collegamento…'); setMode(); await cloudPull();
   setInterval(() => { if (!document.hidden) cloudPull(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudPull(); });
   addEventListener('pagehide', () => { if (cloud.t){ clearTimeout(cloud.t); cloud.t = null; cloudPush(); } });
 }
-function shareLinks(){
-  const base = location.protocol === 'https:' ? location.origin + location.pathname : CLOUD.page;   // online: l'indirizzo attuale; da file: quello pubblico
-  return { view: `${base}#p=${encodeURIComponent(cloud.id)}`, edit: `${base}#p=${encodeURIComponent(cloud.id)}&k=${encodeURIComponent(cloud.k)}` };
+
+/* ---------- accesso, elenco dei piani, utenti ---------- */
+const ERR = { auth:'Sessione scaduta: entra di nuovo', bad_login:'Nome utente o password errati', locked:'Troppi tentativi: riprova tra 15 minuti', forbidden:'Non hai il permesso',
+  weak_password:'La password deve avere tra 8 e 72 caratteri', exists:'Questo nome utente esiste già', bad_username:'Nome utente non valido: lettere, numeri, punto o trattino, senza spazi',
+  self:'Non puoi togliere l\'amministrazione a te o eliminare il tuo utente', not_found:'Utente non trovato', too_large:'Piano troppo grande' };
+const errText = e => ERR[e.code] || 'Collegamento non riuscito: riprova';
+const api = (fn, body = {}) => rpc('app_' + fn, {p_token: auth?.token ?? null, ...body});
+const go = id => { location.hash = id ? 'p=' + encodeURIComponent(id) : ''; };      // hashchange ricarica la pagina
+function gate(html){ $('#gate').innerHTML = html || ''; document.body.classList.toggle('gated', !!html); }
+function forget(){
+  auth = null; localStorage.removeItem(SESS);
+  Object.keys(localStorage).filter(k => k.startsWith(STORE_BASE + ':')).forEach(k => localStorage.removeItem(k));
+}
+function leavePlan(){ localStorage.removeItem(STORE); sessionStorage.setItem('gantt-msg', 'Non hai accesso a questo piano, oppure è stato eliminato'); cloud.on ? go('') : showHome(); }
+function needLogin(msg = ERR.auth){
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  const prev = auth?.user; forget();                              // le modifiche non ancora salvate restano in memoria finché non si rientra
+  gate(`<form class="gbox" id="logForm"><h1>🏠 Gantt</h1><div class="gmut">Entra per vedere i piani</div>
+    <label class="fld">Nome utente<input id="lgUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="fld">Password<input id="lgPass" type="password" autocomplete="current-password" required></label>
+    <div class="gerr" id="lgErr">${esc(msg)}</div><button class="btn primary" style="width:100%;justify-content:center;height:38px">Entra</button></form>`);
+  $('#lgUser').focus();
+  $('#logForm').onsubmit = async e => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; $('#lgErr').textContent = '';
+    try {
+      const a = await rpc('app_login', {p_user: $('#lgUser').value, p_pass: $('#lgPass').value});
+      if (a.error) throw Object.assign(new Error(a.error), {code: a.error});
+      auth = a; localStorage.setItem(SESS, JSON.stringify(a));
+      if (prev && prev !== a.user) return location.reload();
+      enter();
+    } catch(x){ $('#lgErr').textContent = errText(x); b.disabled = false; $('#lgPass').select(); }
+  };
+}
+function enter(){
+  $('#uName').textContent = auth.user;
+  if (!cloud.on) return showHome();
+  gate('');
+  if (!started) cloudInit(); else if (cloud.ready && !cloud.ro && sharedOf(S) !== cloud.last) cloudPush(); else cloudPull();
+}
+async function logout(){
+  if (cloud.t){ clearTimeout(cloud.t); cloud.t = null; await cloudPush(); }
+  await api('logout').catch(() => {}); forget(); cloud.on ? go('') : location.reload();
+}
+let plans = [];
+async function showHome(){
+  if (!$('#gate').innerHTML || !document.body.classList.contains('gated')) gate('<div class="ghome gmut">Carico i piani…</div>');
+  let h; try { h = await api('plans'); } catch(e){ if (e.code === 'auth') return needLogin();
+    gate(`<div class="ghome"><p>${esc(errText(e))}</p><button class="btn" data-g="retry">Riprova</button></div>`); return; }
+  auth.admin = h.admin; plans = h.plans; document.title = 'Gantt';
+  gate(`<div class="ghome"><div class="gtop"><div><h1>I miei piani</h1><div class="gmut">Sei entrato come <b>${esc(h.user)}</b>${h.admin ? ' · amministratore' : ''}</div></div>
+    ${h.admin ? '<button class="btn primary" data-g="new">＋ Nuovo piano</button><button class="btn" data-g="users">👥 Utenti</button>' : ''}<button class="btn" data-g="acc">👤 Account</button><button class="btn" data-g="out">Esci</button></div>
+    ${plans.map(p => `<div class="pcard"><div><b>${esc(p.title || 'Senza nome')}</b>${p.write ? '' : '<span class="tag">sola lettura</span>'}
+      <div class="gmut">${p.n} attività · ${p.done} completate · aggiornato ${esc(new Date(p.updated_at).toLocaleString('it-IT', {dateStyle:'short', timeStyle:'short'}))}${p.by ? ' da ' + esc(p.by) : ''}</div></div>
+      <button class="btn primary" data-g="open" data-p="${esc(p.id)}">Apri</button><button class="btn" data-g="link" data-p="${esc(p.id)}" title="Copia il link a questo piano: chi lo apre deve comunque entrare con il suo utente">🔗</button>
+      ${h.admin ? `<button class="btn" data-g="del" data-p="${esc(p.id)}" title="Elimina piano">🗑</button>` : ''}</div>`).join('')
+      || `<div class="pcard"><div>Nessun piano. ${h.admin ? 'Creane uno con «＋ Nuovo piano».' : 'Chiedi a un amministratore di darti accesso.'}</div></div>`}</div>`);
+  const m = sessionStorage.getItem('gantt-msg'); if (m){ sessionStorage.removeItem('gantt-msg'); toast(m); }
+}
+function openAccount(){ $('#accName').textContent = auth.user; $('#accUser').value = auth.user; $('#accForm').reset(); $('#accUser').value = auth.user; $('#accErr').textContent = ''; $('#dlgAcc').showModal(); }
+let users = [];
+async function openUsers(){ try { await loadUsers(); $('#dlgUsers').showModal(); } catch(e){ e.code === 'auth' ? needLogin() : toast(errText(e)); } }
+async function loadUsers(){
+  users = await api('users'); $('#uForm').hidden = true; $('#uList').hidden = false; $('#uNew').hidden = false;
+  $('#uList').innerHTML = users.map(u => { const g = plans.filter(p => p.id in u.grants);
+    return `<div class="urow"><div><b>${esc(u.user)}</b>${u.admin ? '<span class="tag">amministratore</span>' : ''}<div class="gmut">${u.admin ? 'Tutti i piani' : g.map(p => `${esc(p.title)}: ${u.grants[p.id] ? 'modifica' : 'lettura'}`).join(' · ') || 'Nessun piano assegnato'}</div></div>
+      <button class="btn" data-u="edit" data-n="${esc(u.user)}">Modifica</button>${u.user === auth.user ? '' : `<button class="btn" data-u="del" data-n="${esc(u.user)}" title="Elimina utente">🗑</button>`}</div>`; }).join('');
+}
+let editing = null;
+function userForm(u){
+  editing = u; $('#uForm').hidden = false; $('#uList').hidden = true; $('#uNew').hidden = true; $('#ufErr').textContent = '';
+  $('#ufName').value = u?.user ?? ''; $('#ufName').readOnly = !!u; $('#ufPass').value = ''; $('#ufPass').required = !u;
+  $('#ufPassL').textContent = u ? 'Nuova password (vuoto = non cambia)' : 'Password (almeno 8 caratteri)';
+  $('#ufAdmin').checked = !!u?.admin; $('#ufAdmin').disabled = u?.user === auth.user;
+  $('#ufGrants').innerHTML = plans.map(p => { const v = u && p.id in u.grants ? (u.grants[p.id] ? 'w' : 'r') : '';
+    return `<div class="gr"><span>${esc(p.title || 'Senza nome')}</span><select data-p="${esc(p.id)}"><option value="">Nessun accesso</option><option value="r" ${v==='r'?'selected':''}>Sola lettura</option><option value="w" ${v==='w'?'selected':''}>Lettura e modifica</option></select></div>`; }).join('');
+  $('#ufGrants').hidden = $('#ufAdmin').checked; (u ? $('#ufPass') : $('#ufName')).focus();
+}
+function initAccounts(){
+  const guard = (sel, err, fn) => $(sel).addEventListener('submit', async e => { e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; $(err).textContent = '';
+    try { await fn(); } catch(x){ x.code === 'auth' ? needLogin() : $(err).textContent = errText(x); } if (b) b.disabled = false; });
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  $('#bPlans').onclick = async () => { if (cloud.t){ clearTimeout(cloud.t); cloud.t = null; await cloudPush(); } go(''); }; $('#bUser').onclick = openAccount; $('#accOut').onclick = logout;
+  $('#gate').addEventListener('click', async e => { const b = e.target.closest('[data-g]'); if (!b) return; const p = plans.find(x => x.id === b.dataset.p);
+    switch (b.dataset.g){
+      case 'open': go(p.id); break;
+      case 'link': try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#p=' + encodeURIComponent(p.id)); toast('Link copiato: chi lo apre deve entrare con il suo utente'); } catch(x){ toast('Copia non riuscita: apri il piano e copia l\'indirizzo dalla barra'); } break;
+      case 'del': if (!confirm(`Eliminare il piano «${p.title}»? Sparisce per tutti gli utenti.`)) return;
+        try { await api('delete', {p_id: p.id}); toast('Piano eliminato'); showHome(); } catch(x){ x.code === 'auth' ? needLogin() : toast(errText(x)); } break;
+      case 'new': $('#newForm').reset(); $('#newErr').textContent = ''; $('#newFrom').innerHTML = '<option value="">Piano vuoto</option>' + plans.map(x => `<option value="${esc(x.id)}">Copia di ${esc(x.title)}</option>`).join(''); $('#dlgNew').showModal(); break;
+      case 'users': openUsers(); break; case 'acc': openAccount(); break; case 'out': logout(); break; case 'retry': showHome(); break;
+    } });
+  guard('#accForm', '#accErr', async () => { await api('password', {p_old: $('#accOld').value, p_new: $('#accNew').value}); $('#dlgAcc').close(); toast('Password cambiata: gli altri dispositivi dovranno rientrare'); });
+  guard('#newForm', '#newErr', async () => { const from = $('#newFrom').value, title = $('#newName').value.trim() || 'Nuovo piano';
+    const d = from ? (await api('get', {p_id: from})).data : {tasks: [], people: [], pros: []}; const id = await api('create', {p_data: {...d, title}}); $('#dlgNew').close(); go(id); });
+  guard('#uForm', '#ufErr', async () => { const g = {}; $('#ufGrants').querySelectorAll('select').forEach(x => { if (x.value) g[x.dataset.p] = x.value === 'w'; });
+    await api('user_save', {p_user: $('#ufName').value, p_pass: $('#ufPass').value || null, p_admin: $('#ufAdmin').checked, p_grants: $('#ufAdmin').checked ? {} : g, p_new: !editing}); await loadUsers(); });
+  $('#uNew').onclick = () => userForm(null); $('#ufCancel').onclick = () => loadUsers().catch(x => $('#ufErr').textContent = errText(x));
+  $('#ufAdmin').onchange = e => { $('#ufGrants').hidden = e.target.checked; };
+  $('#ufGen').onclick = () => { const A = 'abcdefghjkmnpqrstuvwxyz23456789'; let o = ''; while (o.length < 14){ const v = crypto.getRandomValues(new Uint8Array(1))[0]; if (v < 248) o += A[v % 31]; } $('#ufPass').value = o.replace(/(.{5})(.{5})/, '$1-$2-'); $('#ufPass').select(); };
+  $('#uList').addEventListener('click', async e => { const b = e.target.closest('[data-u]'); if (!b) return; const u = users.find(x => x.user === b.dataset.n);
+    if (b.dataset.u === 'edit') return userForm(u);
+    if (!confirm(`Eliminare l'utente «${u.user}»? Non potrà più entrare.`)) return;
+    try { await api('user_delete', {p_user: u.user}); await loadUsers(); } catch(x){ x.code === 'auth' ? needLogin() : alert(errText(x)); } });
 }
 /** applica una modifica ai dati (con undo, salvataggio e nuovo render) */
 function commit(fn){ snapshot(); fn(); save(); scheduleRender(); }
@@ -1326,10 +1476,6 @@ ui('#refDate','change', e => { S.refDate = e.target.value || ''; calMonth = null
 ui('#bToday','click', () => { if (S.refDate){ S.refDate=''; save(); } calMonth = null; render(); toToday(true); });
 ui('#bAdd','click', () => addTask(null));
 ui('#bUndo','click', undo);
-ui('#bShare','click', () => { const l = shareLinks(); $('#shView').value = l.view; $('#shEdit').value = l.edit; $('#dlgShare').showModal(); });
-ui('#shClose','click', () => $('#dlgShare').close());
-ui('#dlgShare','click', async e => { const b = e.target.closest('[data-copy]'); if (!b) return; const i = $('#'+b.dataset.copy); i.select();
-  try { await navigator.clipboard.writeText(i.value); } catch(err){ document.execCommand('copy'); } toast('Link copiato'); });
 ui('#bPrint','click', () => window.print());
 ui('#bHelp','click', () => $('#dlgHelp').showModal());
 ui('#hClose','click', () => $('#dlgHelp').close());
@@ -1421,7 +1567,7 @@ setMode();
 render();
 save();
 requestAnimationFrame(() => toToday());
-if (cloud.on) cloudInit();
+if (ONLINE){ initAccounts(); auth ? enter() : needLogin(''); }
 addEventListener('hashchange', () => location.reload());
 </script>
 </body>
