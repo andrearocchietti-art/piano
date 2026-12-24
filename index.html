@@ -108,6 +108,9 @@ td.c-dur .wd{position:absolute;left:5px;top:50%;transform:translateY(-50%);font-
 .calc.none{color:#c3c8d0}
 .namewrap{display:flex;align-items:center;height:100%;padding-right:4px;position:relative}
 .namewrap .arrow{color:#a3abb8;flex:none;font-size:12px;padding:0 3px 0 2px}
+.namewrap .arrow.ext{border:1px solid var(--line);background:#fff;border-radius:5px;width:22px;height:22px;padding:0;margin-right:3px;cursor:pointer;color:var(--ink2)}
+.namewrap .arrow.ext:hover{background:#eaf2ff;color:var(--ink)}
+body.ro .namewrap .arrow.ext{pointer-events:none;border-color:transparent;background:transparent}
 .namewrap .inp{flex:1}
 .root .namewrap .inp{font-weight:700}
 .kids{flex:none;font-size:10.5px;color:var(--navy);background:#e9eff8;border-radius:10px;padding:1px 6px;margin-left:3px}
@@ -819,7 +822,8 @@ function render(){
       id: () => t.id,
       ok: () => `<button class="okbox ${t.done?'on':''}" data-act="done" data-id="${t.id}" data-f="done" title="${t.done?'Togli conferma':'Conferma come completata'}">${t.done?'✓':''}</button>`,
       name: () => `<div class="namewrap" style="padding-left:${indent+4}px">
-          ${i.level ? `<span class="arrow" title="${esc(`Dipende da #${t.dep}${ext ? ` del progetto ${ext.name || '#'+ext.id}` : ''}`)}">${i.plevel ? '↳' : '⇠'}</span>` : ''}
+          ${!i.level ? '' : i.plevel ? `<span class="arrow" title="Dipende da #${t.dep}">↳</span>`
+            : `<button class="arrow ext" data-act="under" data-id="${t.id}" title="${esc(`Dipende da #${t.dep}, ${ext ? `nel progetto ${ext.name || '#'+ext.id}` : 'fuori dai progetti'}. Clic: sposta la riga sotto #${t.dep}, con la sua catena`)}">⇠</button>`}
           <input class="inp" data-id="${t.id}" data-f="name" value="${esc(t.name)}" placeholder="Nome attività" title="${esc(t.name)}">
           ${i.kids ? `<span class="kids" title="${i.kids} attività dipendono da questa">${i.kids}↓</span>` : ''}${warn}
           <div class="rowmenu">
@@ -1138,8 +1142,27 @@ function setDep(t, dep){
     arrange(pid);
   });
   if (other){ const p = c.byId.get(c.projOf.get(dep));
-    toast(`#${dep} è ${p ? `nel progetto ${p.name || '#'+p.id}` : 'fuori dai progetti'}: #${t.id} resta nel suo progetto`); }
+    toast(`#${dep} è ${p ? `nel progetto ${p.name || '#'+p.id}` : 'fuori dai progetti'}: #${t.id} è rimasta nel suo progetto`, `Sposta sotto #${dep}`, () => moveUnder(t.id), 12000); }
   setTimeout(() => { reveal(t.id); flash(t.id); }, 30);
+}
+/** porta la riga, con la sua catena, nel progetto del predecessore, subito sotto di lui */
+function moveUnder(id){
+  const c = compute(), t = c.byId.get(id), dep = t?.dep;
+  if (dep == null || !c.projOf.has(dep)) return;
+  const from = c.projOf.get(id) ?? null, to = c.projOf.get(dep) ?? null; if (from === to) return;
+  const ids = new Set([id]);                                     // la catena che sta nello stesso progetto
+  for (let n = 0; n !== ids.size;){ n = ids.size; for (const [k, p] of c.par) if (ids.has(p)) ids.add(k); }
+  commit(() => {
+    const block = S.tasks.filter(x => ids.has(x.id)), rest = S.tasks.filter(x => !ids.has(x.id));
+    let k = -1; rest.forEach((x, j) => { if (!x.proj && (c.projOf.get(x.id) ?? null) === to) k = j; });
+    rest.splice(k + 1, 0, ...block); S.tasks = rest;
+    arrange(to); arrange(from);
+    S.ui.collapsed = S.ui.collapsed.filter(x => x !== to);
+    if (S.ui.focus != null) S.ui.focus = to;
+  });
+  const p = c.byId.get(to), more = ids.size - 1;
+  toast(`#${id}${more ? ` e ${more === 1 ? 'la riga che ne dipende' : `le ${more} righe che ne dipendono`}` : ''} ${more ? 'spostate' : 'spostata'} ${p ? `in ${p.name || '#'+p.id}` : 'fuori dai progetti'}, sotto #${dep}`, 'Annulla', undo);
+  setTimeout(() => { reveal(id); flash(id); }, 30);
 }
 /** porta la riga in vista scorrendo solo in verticale e solo se serve */
 function reveal(id){
@@ -1220,6 +1243,7 @@ tbody.addEventListener('click', e => {
     case 'done': { const t = S.tasks.find(x => x.id===id); commit(() => { t.done = !t.done; }); break; }
     case 'up': moveClick(id, -1, e); break;
     case 'down': moveClick(id, 1, e); break;
+    case 'under': moveUnder(id); break;
     case 'ins': addTask(id); break;
     case 'child': addTask(id, id); break;
     case 'del': delTask(id); break;
@@ -1383,10 +1407,10 @@ ui('#bCsv','click', () => {
 
 /* toast */
 let toastT;
-function toast(msg, btn, fn){
+function toast(msg, btn, fn, ms = 4000){
   $('#toastMsg').textContent = msg; const b = $('#toastBtn');
   b.hidden = !btn; b.textContent = btn || ''; b.onclick = () => { $('#toast').classList.remove('show'); fn && fn(); };
-  $('#toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('show'), 4000);
+  $('#toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('show'), ms);
 }
 
 /* aggiorna gli stati a mezzanotte se la pagina resta aperta */
