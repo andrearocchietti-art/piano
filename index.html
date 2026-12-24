@@ -409,7 +409,7 @@ dialog::backdrop{background:rgba(20,30,50,.35)}
 const SEED = {"title": "Gantt", "people": [], "tasks": []};
 const STORE_BASE = 'gantt-ristrutturazione-casa-v1';
 /* condivisione online: link con #p=<piano> (sola lettura) oppure #p=<piano>&k=<chiave> (modifica) */
-const CLOUD = { url: 'https://pflvmlrzscpbrhfcfqpb.supabase.co', key: 'sb_publishable_ktFITy8KkdEZJgc5wyWwSQ_PjQ7Z-sf', page: 'https://giuid.github.io/piano/' };
+const CLOUD = { url: 'https://pflvmlrzscpbrhfcfqpb.supabase.co', key: 'sb_publishable_ktFITy8KkdEZJgc5wyWwSQ_PjQ7Z-sf', page: 'https://andrearocchietti-art.github.io/piano/' };
 const HP = new URLSearchParams(location.hash.slice(1));
 const cloud = { id: HP.get('p') || '', k: HP.get('k') || '', on: !!HP.get('p'), ro: false, ready: false, ver: 0, last: null, t: null, busy: false, again: false };
 const STORE = cloud.on ? STORE_BASE + ':' + cloud.id : STORE_BASE;
@@ -588,7 +588,7 @@ async function cloudInit(){
   addEventListener('pagehide', () => { if (cloud.t){ clearTimeout(cloud.t); cloud.t = null; cloudPush(); } });
 }
 function shareLinks(){
-  const base = CLOUD.page || location.href.split('#')[0];
+  const base = location.protocol === 'https:' ? location.origin + location.pathname : CLOUD.page;   // online: l'indirizzo attuale; da file: quello pubblico
   return { view: `${base}#p=${encodeURIComponent(cloud.id)}`, edit: `${base}#p=${encodeURIComponent(cloud.id)}&k=${encodeURIComponent(cloud.k)}` };
 }
 /** applica una modifica ai dati (con undo, salvataggio e nuovo render) */
