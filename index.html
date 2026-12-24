@@ -114,6 +114,10 @@ td.c-dur .wd{position:absolute;left:5px;top:50%;transform:translateY(-50%);font-
 .warn{flex:none;color:var(--s-late);font-weight:700;margin-left:3px;cursor:help}
 .rowmenu{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:none;gap:2px;background:#fff;border:1px solid var(--line);border-radius:7px;padding:2px;box-shadow:0 2px 8px rgba(30,50,90,.12)}
 tr:hover .rowmenu{display:flex}
+/* dopo uno spostamento il menu resta sull'attività spostata, non sulla riga finita sotto il mouse */
+body.pinning tr:hover .rowmenu{display:none}
+body.pinning tr.pinned .rowmenu{display:flex}
+body.pinning tr.pinned td.sticky{background:#eaf2ff}
 .rowmenu button{border:0;background:transparent;width:24px;height:24px;border-radius:5px;color:var(--ink2);font-size:13px;line-height:1}
 .rowmenu button:hover{background:#eef2f7;color:var(--ink)}
 .rowmenu button.del:hover{background:#fdecec;color:var(--s-late)}
@@ -634,6 +638,15 @@ function compute(){
     if (t.proj){ cur = t.id; members.set(t.id, []); continue; }
     projOf.set(t.id, cur); if (cur != null) members.get(cur).push(t.id);
   }
+  // struttura dentro il progetto: conta solo il predecessore che sta nello stesso progetto
+  const par = new Map();
+  for (const t of S.tasks) if (!t.proj)
+    par.set(t.id, t.dep != null && projOf.has(t.dep) && projOf.get(t.dep) === projOf.get(t.id) ? t.dep : null);
+  for (const t of S.tasks) if (!t.proj){
+    let n = 0, c = par.get(t.id); const g = new Set([t.id]);
+    while (c != null && !g.has(c)){ g.add(c); n++; c = par.get(c); }
+    out.get(t.id).plevel = n;
+  }
   const proj = new Map();
   for (const [pid, ids] of members){
     let s0 = null, e0 = null, n = 0, done = 0; const cnt = {};
@@ -643,7 +656,7 @@ function compute(){
     const status = !n || s0 == null ? '' : done === n ? ST.done : cnt[ST.late] ? ST.late : cnt[ST.prog] ? ST.prog : (cnt[ST.done] ? ST.prog : ST.todo);
     proj.set(pid, {ids, n, done, start: s0, end: e0, status, late: cnt[ST.late]||0});
   }
-  return {byId, ref, info: out, projOf, proj};
+  return {byId, ref, info: out, projOf, proj, par};
 }
 
 /* ---------------- render ---------------- */
@@ -711,7 +724,7 @@ function render(){
   // ricorda il focus per ripristinarlo dopo il nuovo render
   const a = document.activeElement, fk = a && a.dataset && a.dataset.f ? [a.dataset.id, a.dataset.f] : null;
   C = compute();
-  const {info, ref, byId} = C, u = S.ui;
+  const {info, ref, byId, projOf} = C, u = S.ui;
   document.documentElement.style.setProperty('--dw', u.zoom+'px');
   if (document.activeElement !== $('#title')) $('#title').value = S.title;
   document.title = S.title;
@@ -773,7 +786,7 @@ function render(){
   $('#grid').style.width = widths.reduce((a,b) => a+b, 0) + 'px';
 
   // ---- righe
-  const list = visibleTasks();
+  const list = visibleTasks(); C.shown = new Set(list.map(t => t.id));
   const manual = u.sort === 'manual';
   const dayCls = days.map(d => { const x = D(d), c = ['d']; if (isOff(d)) c.push('off'); if (d===ref) c.push('today');
     if (x.getUTCDate()===1) c.push('mstart'); else if (x.getUTCDay()===1) c.push('wk'); return c.join(' '); });
@@ -781,8 +794,8 @@ function render(){
   const rows = list.map(t => {
     if (t.proj) return projRow(t);
     const i = info.get(t.id);
-    const indent = Math.min(i.level, 8) * 16;
-    const pos = S.tasks.indexOf(t);
+    const indent = Math.min(i.plevel, 8) * 16;
+    const ext = t.dep != null && byId.has(t.dep) && i.plevel === 0 ? byId.get(projOf.get(t.dep)) : undefined;
     // barra
     let bar = '';
     if (i.start != null && days.length){
@@ -806,14 +819,14 @@ function render(){
       id: () => t.id,
       ok: () => `<button class="okbox ${t.done?'on':''}" data-act="done" data-id="${t.id}" data-f="done" title="${t.done?'Togli conferma':'Conferma come completata'}">${t.done?'✓':''}</button>`,
       name: () => `<div class="namewrap" style="padding-left:${indent+4}px">
-          ${i.level ? '<span class="arrow">↳</span>' : ''}
+          ${i.level ? `<span class="arrow" title="${esc(`Dipende da #${t.dep}${ext ? ` del progetto ${ext.name || '#'+ext.id}` : ''}`)}">${i.plevel ? '↳' : '⇠'}</span>` : ''}
           <input class="inp" data-id="${t.id}" data-f="name" value="${esc(t.name)}" placeholder="Nome attività" title="${esc(t.name)}">
           ${i.kids ? `<span class="kids" title="${i.kids} attività dipendono da questa">${i.kids}↓</span>` : ''}${warn}
           <div class="rowmenu">
-            <button data-act="up" data-id="${t.id}" title="Sposta su" ${!manual||pos===0?'disabled':''}>▲</button>
-            <button data-act="down" data-id="${t.id}" title="Sposta giù" ${!manual||pos===S.tasks.length-1?'disabled':''}>▼</button>
+            <button data-act="up" data-id="${t.id}" title="Sposta su, allo stesso livello (con tutta la sua catena)" ${!manual||moveTarget(t.id,-1)==null?'disabled':''}>▲</button>
+            <button data-act="down" data-id="${t.id}" title="Sposta giù, allo stesso livello (con tutta la sua catena)" ${!manual||moveTarget(t.id,1)==null?'disabled':''}>▼</button>
             <button data-act="child" data-id="${t.id}" title="Aggiungi attività che dipende da questa">↳</button>
-            <button data-act="ins" data-id="${t.id}" title="Inserisci riga sotto">＋</button>
+            <button data-act="ins" data-id="${t.id}" title="Inserisci riga indipendente sotto (dopo la catena)">＋</button>
             <button data-act="proj" data-id="${t.id}" title="Trasforma in progetto (raccoglie le righe che seguono)">▣</button>
             <button data-act="del" data-id="${t.id}" class="del" title="Elimina">🗑</button>
           </div></div>`,
@@ -847,7 +860,6 @@ function render(){
         put(Math.max(0, i.start-lo), `<i class="mini" style="width:${l*u.zoom-2}px;background:${ST_COLOR[i.status]||'#9ca2ae'}"></i>`); }
     }
     const cells = days.map((d, k) => `<td class="${dayCls[k]}" data-k="${k}">${bars.get(k)||''}</td>`).join('');
-    const pos = S.tasks.indexOf(t);
     const cell = {
       id: () => t.id,
       ok: () => '',
@@ -857,8 +869,8 @@ function render(){
           <span class="pcount" title="${P.done} di ${P.n} attività completate">${P.n ? `<span class="pb"><i style="width:${pct}%"></i></span>${P.done}/${P.n}` : 'vuoto'}</span>
           <button class="focusbtn" data-act="focus" data-id="${t.id}" title="${u.focus===t.id?'Esci dal focus':'Focus: mostra solo questo progetto'}">${u.focus===t.id?'✕':'◎'}</button>
           <div class="rowmenu">
-            <button data-act="up" data-id="${t.id}" title="Sposta su" ${u.sort!=='manual'||pos===0?'disabled':''}>▲</button>
-            <button data-act="down" data-id="${t.id}" title="Sposta giù" ${u.sort!=='manual'||pos===S.tasks.length-1?'disabled':''}>▼</button>
+            <button data-act="up" data-id="${t.id}" title="Sposta su tutto il progetto" ${!manual||moveTarget(t.id,-1)==null?'disabled':''}>▲</button>
+            <button data-act="down" data-id="${t.id}" title="Sposta giù tutto il progetto" ${!manual||moveTarget(t.id,1)==null?'disabled':''}>▼</button>
             <button data-act="padd" data-id="${t.id}" title="Aggiungi attività in fondo al progetto">＋</button>
             <button data-act="proj" data-id="${t.id}" title="Non è più un progetto (torna attività normale)">▣</button>
             <button data-act="del" data-id="${t.id}" class="del" title="Elimina progetto (le attività restano)">🗑</button>
@@ -879,6 +891,7 @@ function render(){
     `<tr class="addrow"><td colspan="${span}"><button class="btn" data-act="add">＋ Aggiungi attività</button></td></tr>`;
   renderColPop();
   hideHover();
+  showPin();
   $('#alt').innerHTML = u.view === 'load' ? viewLoad() : u.view === 'month' ? viewMonth() : u.view === 'net' ? viewNet() : '';
 
   if (fk){ const el = document.querySelector(`[data-id="${fk[0]}"][data-f="${fk[1]}"]`); if (el){ el.focus({preventScroll:true}); } }
@@ -1057,6 +1070,7 @@ function addTask(afterId, asChildOf){
   commit(() => {
     if (afterId == null) S.tasks.push(t);
     else S.tasks.splice(S.tasks.findIndex(x => x.id===afterId) + 1, 0, t);
+    if (afterId != null) arrange(compute().projOf.get(id) ?? null);   // una riga nuova non spezza le catene
     if (S.ui.q || S.ui.fStatus || S.ui.fWho){ S.ui.q=''; S.ui.fStatus=''; S.ui.fWho=''; }
   });
   setTimeout(() => { const el = document.querySelector(`[data-id="${id}"][data-f="name"]`); if (el){ el.scrollIntoView({block:'nearest'}); el.focus(); } }, 30);
@@ -1070,15 +1084,89 @@ Le sue attività restano e passano al progetto precedente (o a «senza progetto�
   commit(() => {
     S.tasks = S.tasks.filter(x => x.id !== id);
     deps.forEach(d => { d.dep = null; });
+    if (!t.proj) arrange(C.projOf.get(id) ?? null);
     if (S.ui.focus === id) S.ui.focus = null;
   });
   toast(`Attività #${id} eliminata`, 'Annulla', undo);
 }
-function move(id, dir){
-  const k = S.tasks.findIndex(x => x.id===id), j = k + dir;
-  if (j < 0 || j >= S.tasks.length) return;
-  commit(() => { [S.tasks[k], S.tasks[j]] = [S.tasks[j], S.tasks[k]]; });
+/** rimette in fila le righe di un progetto (null = senza progetto): ogni attività subito sotto il suo
+    predecessore, con tutta la sua catena; a pari livello resta l'ordine attuale. Non tocca le dipendenze. */
+function arrange(pid){
+  const {projOf, par} = compute(), rows = S.tasks.filter(t => !t.proj && projOf.get(t.id) === pid);
+  if (!rows.length) return false;
+  const kids = new Map(), out = [], seen = new Set();
+  for (const t of rows){ const p = par.get(t.id); if (!kids.has(p)) kids.set(p, []); kids.get(p).push(t); }
+  const visit = t => { if (seen.has(t.id)) return; seen.add(t.id); out.push(t); (kids.get(t.id) || []).forEach(visit); };
+  (kids.get(null) || []).forEach(visit); rows.forEach(visit);      // la seconda passata serve solo per dati con cicli
+  if (out.every((t,k) => t === rows[k])) return false;
+  S.tasks.splice(S.tasks.indexOf(rows[0]), rows.length, ...out);
+  return true;
 }
+/** la riga mostrata più vicina allo stesso livello: stesso predecessore nello stesso progetto (o progetto vicino) */
+function moveTarget(id, dir){
+  const t = C.byId.get(id); if (!t) return null;
+  const same = S.tasks.filter(x => x.id === id || (C.shown.has(x.id) && (t.proj ? x.proj
+    : !x.proj && C.projOf.get(x.id) === C.projOf.get(id) && C.par.get(x.id) === C.par.get(id))));
+  return same[same.findIndex(x => x.id === id) + dir]?.id ?? null;
+}
+function move(id, dir){
+  C = {...compute(), shown: C.shown};
+  const to = moveTarget(id, dir); if (to == null) return false;
+  const t = C.byId.get(id), pid = C.projOf.get(id) ?? null;
+  let tidied = false;
+  commit(() => {
+    if (!t.proj) tidied = arrange(pid);
+    const ids = new Set(t.proj ? [id, ...C.proj.get(id).ids] : [id]);
+    const block = S.tasks.filter(x => ids.has(x.id)), rest = S.tasks.filter(x => !ids.has(x.id));
+    let k = rest.findIndex(x => x.id === to);
+    if (dir > 0) k += 1 + (t.proj ? C.proj.get(to).ids.length : 0);
+    rest.splice(k, 0, ...block); S.tasks = rest;
+    if (!t.proj) arrange(pid);                                   // la catena segue la riga spostata
+  });
+  if (tidied) toast('Righe fuori posto rimesse sotto il loro predecessore', 'Annulla', undo);
+  return true;
+}
+/** cambia la dipendenza e porta la riga, con la sua catena, sotto il nuovo predecessore */
+function setDep(t, dep){
+  const c = compute(), pid = c.projOf.get(t.id) ?? null, other = dep != null && c.projOf.has(dep) && c.projOf.get(dep) !== pid;
+  commit(() => {
+    t.dep = dep;
+    if (dep != null && !other){                                  // ultima tra le righe che dipendono dallo stesso predecessore
+      const last = S.tasks.filter(x => x.id !== t.id && !x.proj && (c.projOf.get(x.id) ?? null) === pid).at(-1);
+      if (last){ S.tasks.splice(S.tasks.indexOf(t), 1); S.tasks.splice(S.tasks.indexOf(last) + 1, 0, t); }
+    }
+    arrange(pid);
+  });
+  if (other){ const p = c.byId.get(c.projOf.get(dep));
+    toast(`#${dep} è ${p ? `nel progetto ${p.name || '#'+p.id}` : 'fuori dai progetti'}: #${t.id} resta nel suo progetto`); }
+  setTimeout(() => { reveal(t.id); flash(t.id); }, 30);
+}
+/** porta la riga in vista scorrendo solo in verticale e solo se serve */
+function reveal(id){
+  const tr = document.querySelector(`#grid tr[data-id="${id}"]`), b = $('#board'); if (!tr) return;
+  const r = tr.getBoundingClientRect(), q = b.getBoundingClientRect();
+  const top = Math.max(q.top, 0) + headTop(), bot = Math.min(q.top + b.clientHeight, innerHeight);
+  if (r.top < top) b.scrollTop -= top - r.top + 8; else if (r.bottom > bot) b.scrollTop += r.bottom - bot + 8;
+}
+function flash(id){ const tr = document.querySelector(`#grid tr[data-id="${id}"]`); if (tr){ tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); } }
+
+/* dopo ▲/▼ il menu resta agganciato all'attività: finché il mouse non si sposta, altri clic muovono sempre la stessa */
+let pin = null;                                                  // {id, dir, x, y}
+function showPin(){
+  document.querySelectorAll('#grid tr.pinned').forEach(x => x.classList.remove('pinned'));
+  const tr = pin && document.querySelector(`#grid tr[data-id="${pin.id}"]`);
+  document.body.classList.toggle('pinning', !!tr); if (tr) tr.classList.add('pinned'); else pin = null;
+}
+const onPin = e => pin && e.detail > 0 && Math.hypot(e.clientX - pin.x, e.clientY - pin.y) < 5;
+function moveClick(id, dir, e){
+  if (!move(id, dir)) return;
+  pin = e.detail > 0 ? {id, dir, x: e.clientX, y: e.clientY} : null;
+  setTimeout(() => reveal(id), 30);
+}
+document.addEventListener('mousemove', e => { if (pin && Math.hypot(e.clientX - pin.x, e.clientY - pin.y) >= 5){ pin = null; showPin(); } });
+document.addEventListener('mousedown', e => { if (onPin(e)){ e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('click', e => { if (!onPin(e)) return; e.preventDefault(); e.stopPropagation();
+  const {id, dir, x, y} = pin; if (move(id, dir)){ pin = {id, dir, x, y}; setTimeout(() => reveal(id), 30); } }, true);
 function jump(id){
   const tr = document.querySelector(`tr[data-id="${id}"]`); if (!tr) return;
   tr.scrollIntoView({block:'center', behavior:'smooth'});
@@ -1102,7 +1190,7 @@ tbody.addEventListener('change', e => {
   if (f === 'name'){ v = v.trim(); if (v === t.name) return; }
   if (f === 'depnum'){
     const raw = v.trim().replace(/^#/, '');
-    if (raw === ''){ if (t.dep == null) return; commit(() => { t.dep = null; }); return; }
+    if (raw === ''){ if (t.dep == null) return; setDep(t, null); return; }
     const n = +raw, info = compute().info;
     const bad = !/^\d+$/.test(raw) ? `«${v}» non è un numero di attività`
       : n === t.id ? 'Un\'attività non può dipendere da sé stessa'
@@ -1112,9 +1200,9 @@ tbody.addEventListener('change', e => {
       : null;
     if (bad){ toast(bad); el.value = t.dep ?? ''; return; }
     if (n === t.dep) return;
-    commit(() => { t.dep = n; }); return;
+    setDep(t, n); return;
   }
-  if (f === 'dep') v = v === '' ? null : +v;
+  if (f === 'dep'){ setDep(t, v === '' ? null : +v); return; }
   if (f === 'dur'){ v = v === '' ? null : Math.max(1, Math.round(+v)); if (Number.isNaN(v)) v = null; el.value = v ?? ''; }
   if (f === 'start') v = v || null;
   if (f === 'who') v = v || '';
@@ -1130,8 +1218,8 @@ tbody.addEventListener('click', e => {
   const id = +b.dataset.id;
   switch (b.dataset.act){
     case 'done': { const t = S.tasks.find(x => x.id===id); commit(() => { t.done = !t.done; }); break; }
-    case 'up': move(id,-1); break;
-    case 'down': move(id,1); break;
+    case 'up': moveClick(id, -1, e); break;
+    case 'down': moveClick(id, 1, e); break;
     case 'ins': addTask(id); break;
     case 'child': addTask(id, id); break;
     case 'del': delTask(id); break;
